@@ -7,11 +7,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Extract Project
+      - name: Extract Project Files
         run: |
-          unzip *.zip -d temp_folder
-          cp -r temp_folder/*/* . || cp -r temp_folder/* . || true
+          # সব জিপ ফাইল আনজিপ করা হচ্ছে
+          unzip -o *.zip -d temp_extract
           
+          # ফাইলগুলো কোথায় আছে তা খোঁজা এবং মেইন ডিরেক্টরিতে আনা
+          # এটি জিপের ভেতরে থাকা সাব-ফোল্ডার থেকে ফাইল বের করে আনবে
+          find temp_extract -maxdepth 3 -name "gradlew" -exec dirname {} \; > folder_path.txt
+          PROJECT_ROOT=$(cat folder_path.txt | head -n 1)
+          
+          if [ -n "$PROJECT_ROOT" ]; then
+            cp -rn $PROJECT_ROOT/. .
+            echo "Project files moved from $PROJECT_ROOT"
+          else
+            echo "Warning: gradlew not found in subfolders, trying direct copy."
+            cp -rn temp_extract/*/. . || cp -rn temp_extract/* . || true
+          fi
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -20,7 +33,12 @@ jobs:
           cache: gradle
 
       - name: Grant execute permission for gradlew
-        run: chmod +x gradlew || true
+        run: |
+          # gradlew ফাইলটি না থাকলে এটি তৈরি করবে (জরুরি)
+          if [ ! -f "gradlew" ]; then
+            gradle wrapper
+          fi
+          chmod +x gradlew
 
       - name: Build with Gradle
         run: ./gradlew assembleDebug --stacktrace
